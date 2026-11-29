@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>訪日外客数 × 気候データ ダッシュボード</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+<div class="wrap">
+  <h1>訪日外客数 × 気候データ ダッシュボード</h1>
+  <p class="lead">年別・月別で世界地図を切り替えながら、各国の訪日客数、平均気温、平均降水量を確認できるHTML版です。ページは「概要 → 国・地域別 → 月別・季節別・気候 → 時系列の詳細分析」の順に構成しています。</p>
+
+  <div class="controls">
+    <div class="control">
+      <label>表示モード</label>
+      <select id="mode">
+        <option value="annual">年別</option>
+        <option value="monthly">月別</option>
+      </select>
+    </div>
+    <div class="control">
+      <label>年</label>
+      <select id="year"></select>
+    </div>
+    <div class="control">
+      <label>月</label>
+      <select id="month"></select>
+    </div>
+    <div class="control">
+      <label>上位表示件数</label>
+      <select id="topn">
+        <option>10</option>
+        <option selected>15</option>
+        <option>20</option>
+        <option>30</option>
+      </select>
+    </div>
+    <div class="control">
+      <label>操作</label>
+      <button id="updateBtn">表示を更新</button>
+    </div>
+  </div>
+
+  <!-- ═══════════ 1. ダッシュボード概要・全体的な訪日観光動向 ═══════════ -->
+  <div class="section">
+    <h2>1. ダッシュボード概要・全体的な訪日観光動向</h2>
+    <div class="note">選択した条件における全体規模（対象国数・総訪日客数・平均気温・平均降水量）と、年間を通した四半期別の訪日客数合計です。まず全体の動きを把握します。</div>
+    <div class="stats">
+      <div class="stat"><div class="k">対象国数</div><div class="v" id="statCountries">-</div></div>
+      <div class="stat"><div class="k" id="statLabelVisitors">訪日客数</div><div class="v" id="statVisitors">-</div></div>
+      <div class="stat"><div class="k" id="statLabelTemp">平均気温</div><div class="v" id="statTemp">-</div></div>
+      <div class="stat"><div class="k">平均降水量</div><div class="v" id="statPrecip">-</div></div>
+    </div>
+    <h2 style="font-size:17px; margin-top:18px;">四半期別訪日客数合計</h2>
+    <div class="note" id="quarterNote">選択した年の1月〜3月、4月〜6月、7月〜9月、10月〜12月の合計訪日客数です。</div>
+    <div class="quarter-stats">
+      <div class="stat"><div class="k">1月〜3月</div><div class="v" id="q1Visitors">-</div></div>
+      <div class="stat"><div class="k">4月〜6月</div><div class="v" id="q2Visitors">-</div></div>
+      <div class="stat"><div class="k">7月〜9月</div><div class="v" id="q3Visitors">-</div></div>
+      <div class="stat"><div class="k">10月〜12月</div><div class="v" id="q4Visitors">-</div></div>
+    </div>
+  </div>
+
+  <!-- ═══════════ 2. 訪日外国人数と国・地域別の分析 ═══════════ -->
+  <div class="section">
+    <h2>2. 訪日外国人数と国・地域別の分析</h2>
+    <div class="note">世界地図で訪日客数の地理的分布を確認し、国別ランキングで上位市場を比較します。続く高度な研究指標では、国・市場ごとの成長率・回復度を詳しく見られます。</div>
+    <div class="grid">
+      <div class="sub-section">
+        <h2 style="font-size:17px;">世界地図</h2>
+        <div class="note"><span class="badge">色</span><span id="mapNote">年間訪日客数</span></div>
+        <div id="map"></div>
+      </div>
+      <div class="sub-section">
+        <h2 style="font-size:17px;">国別ランキング</h2>
+        <div class="note" id="tableNote">上位15か国を表示しています。</div>
+        <div class="table-wrap">
+          <table>
+            <thead id="thead"></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <h2 style="font-size:20px; margin-top:26px;">高度な研究指標（Advanced Research Indicators）</h2>
+    <div class="note" id="advancedYearNote">選択した年を基準に、成長率・季節性・COVID回復率・気候類似度・機会スコアを自動計算します。</div>
+    <div class="indicator-grid">
+      <div class="mini-stat"><div class="k">最高成長市場</div><div class="v" id="topGrowthMarket">-</div></div>
+      <div class="mini-stat"><div class="k">季節性最大市場</div><div class="v" id="topSeasonMarket">-</div></div>
+      <div class="mini-stat"><div class="k">COVID回復率トップ</div><div class="v" id="topRecoveryMarket">-</div></div>
+      <div class="mini-stat"><div class="k">機会スコアトップ</div><div class="v" id="topOpportunityMarket">-</div></div>
+    </div>
+
+    <div class="analysis-grid">
+      <div>
+        <h2 style="font-size:17px;">機会スコアランキング（Opportunity Score）</h2>
+        <div class="note" id="opportunityNote">成長率・季節性・COVID回復・予測トレンド・気候類似度を組み合わせた総合スコアです。</div>
+        <div class="indicator-table-wrap">
+          <table>
+            <thead><tr><th>順位</th><th>国名</th><th>前年比成長率</th><th>季節性CV</th><th>COVID回復率</th><th>気候類似度</th><th>スコア</th></tr></thead>
+            <tbody id="opportunityTable"></tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <h2 style="font-size:17px;">相関マトリクス</h2>
+        <div class="note">選択年における訪日客数・気温・降水量の相互相関を表示します。</div>
+        <div id="correlationMatrix"></div>
+      </div>
+    </div>
+
+    <div class="analysis-grid" style="margin-top:16px;">
+      <div>
+        <h2 style="font-size:17px;">前年比成長率ランキング</h2>
+        <div id="growthChart"></div>
+      </div>
+      <div>
+        <h2 style="font-size:17px;">COVID回復指標</h2>
+        <div id="recoveryChart"></div>
+      </div>
+    </div>
+
+    <div class="insight-box">
+      <h2 style="font-size:17px; margin-bottom:6px;">AI インサイトパネル</h2>
+      <div class="note">ダッシュボードの計算結果から、研究で使える発見を自動表示します。</div>
+      <ul id="autoInsights"></ul>
+    </div>
+  </div>
+
+  <!-- ═══════════ 3. 月別・季節別の観光動向と気候データとの関係 ═══════════ -->
+  <div class="section tabbed-section">
+    <h2>3. 月別・季節別の観光動向と気候データとの関係</h2>
+    <div class="note">気候分析・季節性・人気時期に加えて、市場セグメント・需要安定性をタブで切り替えて確認できます。</div>
+    <div class="research-tabs">
+      <button class="tab-btn active" data-tab="tabClimate">気候分析</button>
+      <button class="tab-btn" data-tab="tabSeasonality">季節性</button>
+      <button class="tab-btn" data-tab="tabPeakSeason">人気時期</button>
+      <button class="tab-btn" data-tab="tabSegments">市場セグメント</button>
+      <button class="tab-btn" data-tab="tabStability">需要安定性</button>
+    </div>
+
+    <div id="tabClimate" class="tab-panel active">
+      <div class="mini-stats">
+        <div class="mini-stat"><div class="k">気温 × 訪日客数 相関</div><div class="v" id="corrTemp">-</div></div>
+        <div class="mini-stat"><div class="k">降水量 × 訪日客数 相関</div><div class="v" id="corrPrecip">-</div></div>
+        <div class="mini-stat"><div class="k">分析対象国数</div><div class="v" id="corrN">-</div></div>
+      </div>
+      <div class="analysis-grid">
+        <div>
+          <h2 style="font-size:17px;">気温・降水量と訪日客数</h2>
+          <div class="note">X軸を気温または降水量に切り替えて、訪日客数との関係を確認できます。</div>
+          <div class="control" style="max-width:260px; margin-bottom:10px;">
+            <label>散布図のX軸</label>
+            <select id="climateX">
+              <option value="temp">平均気温</option>
+              <option value="precip">平均降水量</option>
+            </select>
+          </div>
+          <div id="climateScatter"></div>
+        </div>
+        <div>
+          <h2 style="font-size:17px;">国別トレンド比較</h2>
+          <div class="note">国を選ぶと、訪日客数と平均気温の長期変化を表示します。</div>
+          <div class="control" style="max-width:260px; margin-bottom:10px;">
+            <label>国</label>
+            <select id="trendCountry"></select>
+          </div>
+          <div id="trendChart"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tabSeasonality" class="tab-panel">
+      <div class="mini-stats">
+        <div class="mini-stat"><div class="k">ピーク月</div><div class="v" id="seasonPeakMonth">-</div></div>
+        <div class="mini-stat"><div class="k">ボトム月</div><div class="v" id="seasonLowMonth">-</div></div>
+        <div class="mini-stat"><div class="k">ピーク月シェア</div><div class="v" id="seasonPeakShare">-</div></div>
+      </div>
+      <div class="analysis-grid">
+        <div>
+          <h2 style="font-size:17px;">季節性カレンダー</h2>
+          <div class="note">選択した年の全対象国合計を月別に並べ、どの月に需要が集まるかを確認します。</div>
+          <div id="seasonalityChart"></div>
+        </div>
+        <div>
+          <h2 style="font-size:17px;">月別シェア一覧</h2>
+          <div class="small-table"><table><thead><tr><th>月</th><th>訪日客数</th><th>構成比</th></tr></thead><tbody id="seasonalityTable"></tbody></table></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tabPeakSeason" class="tab-panel">
+      <div class="mini-stats">
+        <div class="mini-stat"><div class="k">人気時期の開始</div><div class="v" id="peakStartMonth">-</div></div>
+        <div class="mini-stat"><div class="k">人気時期の終了</div><div class="v" id="peakEndMonth">-</div></div>
+        <div class="mini-stat"><div class="k">人気時期の構成比</div><div class="v" id="peakShare">-</div></div>
+      </div>
+      <div class="analysis-grid">
+        <div>
+          <h2 style="font-size:17px;">観光客が多い時期</h2>
+          <div class="note" id="peakSeasonNote">選択した年の月別合計から、平均を上回る月が続く期間を「人気時期」として表示します。</div>
+          <div id="peakSeasonChart"></div>
+        </div>
+        <div>
+          <h2 style="font-size:17px;">人気時期はいつからいつまでか</h2>
+          <div class="small-table"><table><thead><tr><th>月</th><th>訪日客数</th><th>平均比</th><th>判定</th></tr></thead><tbody id="peakSeasonTable"></tbody></table></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tabSegments" class="tab-panel">
+      <h2 style="font-size:17px;">市場セグメント（K-Means分類）</h2>
+      <div class="note">最新年の国別データを使い、平均気温・降水量・訪日客数規模で4つの市場に分類します。</div>
+      <div class="analysis-grid">
+        <div id="clusterChart"></div>
+        <div>
+          <div class="small-table">
+            <table><thead><tr><th>クラスタ</th><th>タイプ</th><th>主な国</th><th>平均訪日客数</th></tr></thead><tbody id="clusterSummary"></tbody></table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tabStability" class="tab-panel">
+      <div class="mini-stats">
+        <div class="mini-stat"><div class="k">変動最大国</div><div class="v" id="stableTopCountry">-</div></div>
+        <div class="mini-stat"><div class="k">変動係数(CV)</div><div class="v" id="stableTopCV">-</div></div>
+        <div class="mini-stat"><div class="k">最多ピーク月</div><div class="v" id="stableCommonPeak">-</div></div>
+      </div>
+      <div class="analysis-grid">
+        <div>
+          <h2 style="font-size:17px;">月次変動性ランキング</h2>
+          <div class="note">選択した年の各国月次データから、年内の需要変動が大きい市場を確認します。</div>
+          <div id="stabilityChart"></div>
+        </div>
+        <div>
+          <h2 style="font-size:17px;">国別ピーク・ボトム月</h2>
+          <div class="small-table"><table><thead><tr><th>国名</th><th>CV</th><th>ピーク月</th><th>ボトム月</th><th>ピーク/ボトム倍率</th></tr></thead><tbody id="stabilityTable"></tbody></table></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════ 4. 時系列分析・詳細な分析結果 ═══════════ -->
+  <div class="section tabbed-section">
+    <h2>4. 時系列分析・詳細な分析結果</h2>
+    <div class="note">国別の月次訪日客数を用いた時系列分解と、より高度なEEMD適応分解の結果をタブで切り替えて確認できます。</div>
+    <div class="research-tabs">
+      <button class="tab-btn" data-tab="tabDecomposition">時系列分解</button>
+      <button class="tab-btn" data-tab="tabEEMD">EEMD 適応分解</button>
+    </div>
+
+    <div id="tabDecomposition" class="tab-panel">
+      <h2 style="font-size:17px;">時系列分解（Time Series Decomposition）</h2>
+      <div class="note">国別の月次訪日客数を「観測値・トレンド・季節性・残差」に分解し、長期成長傾向と季節ノイズを分離します。<strong>より詳細な適応分解（EEMD）</strong>は隣のタブで利用できます。</div>
+      <div class="forecast-controls">
+        <div class="control"><label>分析対象国</label><select id="decompCountry"></select></div>
+      </div>
+      <div class="mini-stats">
+        <div class="mini-stat"><div class="k">トレンド強度</div><div class="v" id="decompTrendStrength">-</div></div>
+        <div class="mini-stat"><div class="k">季節性強度</div><div class="v" id="decompSeasonStrength">-</div></div>
+        <div class="mini-stat"><div class="k">残差強度</div><div class="v" id="decompResidualStrength">-</div></div>
+      </div>
+      <div class="analysis-grid">
+        <div>
+          <h2 style="font-size:17px;">観測値（Observed）</h2>
+          <div class="note">実際の月次訪日客数です。</div>
+          <div id="decompObservedChart"></div>
+        </div>
+        <div>
+          <h2 style="font-size:17px;">トレンド（Trend）</h2>
+          <div class="note">12か月移動平均で、長期的な増加・減少傾向を見ます。</div>
+          <div id="decompTrendChart"></div>
+        </div>
+      </div>
+      <div class="analysis-grid" style="margin-top:16px;">
+        <div>
+          <h2 style="font-size:17px;">季節性（Seasonal）</h2>
+          <div class="note">何月に強い・弱い需要が出やすいかを示します。</div>
+          <div id="decompSeasonalChart"></div>
+        </div>
+        <div>
+          <h2 style="font-size:17px;">残差（Residual）</h2>
+          <div class="note">トレンドと季節性で説明できない変動です。異常値やショックを探せます。</div>
+          <div id="decompResidualChart"></div>
+        </div>
+      </div>
+      <div class="analysis-grid" style="margin-top:16px;">
+        <div>
+          <h2 style="font-size:17px;">成分強度の比較</h2>
+          <div id="decompStrengthChart"></div>
+        </div>
+        <div class="insight-box" style="margin-top:0;">
+          <h2 style="font-size:17px; margin-bottom:6px;">AI 時系列インサイト</h2>
+          <div class="note">分解結果から、市場タイプと観光戦略を自動説明します。</div>
+          <ul id="decompInsights"></ul>
+        </div>
+      </div>
+    </div>
+
+    <div id="tabEEMD" class="tab-panel">
+      <h2 style="font-size:17px;">EEMD 適応的時系列分解（Ensemble Empirical Mode Decomposition）</h2>
+      <div class="note">ホワイトノイズを重畳しながら EMD（経験的モード分解）を多数回繰り返し、得られた <strong>IMF（固有モード関数）</strong>を平均化することで、<strong>モードミキシングを抑えた安定的な分解</strong>を行います。長期トレンド・年周期の季節性・短期ノイズを、それぞれ独立した成分として抽出できます。</div>
+      <div class="forecast-controls">
+        <div class="control"><label>分析対象国</label><select id="eemdCountry"></select></div>
+        <div class="control"><label>アンサンブル数</label>
+          <select id="eemdEnsemble">
+            <option value="40">40 回（高速）</option>
+            <option value="60" selected>60 回（標準）</option>
+            <option value="100">100 回（高精度）</option>
+          </select>
+        </div>
+        <div class="control"><label>ノイズ振幅</label>
+          <select id="eemdNoise">
+            <option value="0.1">0.1 × 標準偏差（弱）</option>
+            <option value="0.2" selected>0.2 × 標準偏差（標準）</option>
+            <option value="0.3">0.3 × 標準偏差（強）</option>
+          </select>
+        </div>
+        <div class="control"><label>操作</label><button id="eemdRunBtn" style="background:var(--accent); color:#fff;">EEMD を実行</button></div>
+      </div>
+      <div id="eemdProgress">⏳ EEMD を計算中です。アンサンブル数が多いほど時間がかかります…</div>
+      <div class="mini-stats">
+        <div class="mini-stat"><div class="k">抽出された IMF の数</div><div class="v" id="eemdImfCount">-</div></div>
+        <div class="mini-stat"><div class="k">再構成誤差（最大値）</div><div class="v" id="eemdReconError">-</div></div>
+        <div class="mini-stat"><div class="k">最終残差の極値数</div><div class="v" id="eemdResidualMono">-</div></div>
+      </div>
+      <div class="analysis-grid">
+        <div>
+          <h2 style="font-size:17px;">観測値（Observed） vs 再構成（Reconstructed）</h2>
+          <div class="note">観測値と全 IMF の合計がほぼ一致すれば、分解が正しく行われています。</div>
+          <div id="eemdObservedChart"></div>
+        </div>
+        <div>
+          <h2 style="font-size:17px;">成分強度（Variance Contribution）</h2>
+          <div class="note">各 IMF が観測値の分散をどれだけ説明するかの割合。値が大きい成分ほど重要な構造を残しています。</div>
+          <div id="eemdStrengthChart"></div>
+        </div>
+      </div>
+      <h2 style="font-size:17px; margin-top:16px;">IMF ごとの成分プロット</h2>
+      <div class="note">IMF は高周波（短期的）→ 低周波（長期的）の順に並びます。最終残差が <strong>「長期トレンド」</strong> に対応します。</div>
+      <div id="eemdImfGrid" class="eemd-grid"></div>
+      <div class="insight-box" style="margin-top:16px;">
+        <h2 style="font-size:17px; margin-bottom:6px;">🧠 AI EEMD インサイト</h2>
+        <div class="note">EEMD の結果から、需要構造と観光戦略を自動解釈します。</div>
+        <ul id="eemdInsights"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════ 参考文献（ページ最後に一括表示） ═══════════ -->
+  <div class="sources">
+    <h2>参考文献</h2>
+    <ul>
+      <li>[1] 日本政府観光局(JNTO)「訪日外客統計」<a href="https://www.jnto.go.jp/statistics/data/visitors-statistics/" target="_blank" rel="noopener">https://www.jnto.go.jp/statistics/data/visitors-statistics/</a></li>
+      <li>[2] 気象庁「過去の気象データ・ダウンロード」<a href="https://www.data.jma.go.jp/risk/obsdl/" target="_blank" rel="noopener">https://www.data.jma.go.jp/risk/obsdl/</a></li>
+      <li>[3] Huang, N. E., Shen, Z., Long, S. R., Wu, M. C., Shih, H. H., Zheng, Q., Yen, N. C., Tung, C. C., &amp; Liu, H. H. (1998). The empirical mode decomposition and the Hilbert spectrum for nonlinear and non-stationary time series analysis. <i>Proceedings of the Royal Society of London. Series A</i>, 454(1971), 903–995.</li>
+      <li>[4] Wu, Z., &amp; Huang, N. E. (2009). Ensemble empirical mode decomposition: A noise-assisted data analysis method. <i>Advances in Adaptive Data Analysis</i>, 1(1), 1–41.</li>
+      <li>[5] Hyndman, R. J., &amp; Athanasopoulos, G. (2021). <i>Forecasting: Principles and Practice</i> (3rd ed.). OTexts.</li>
+      <li>[6] Fang, Y., Silva, E. S., Guan, B., Hassani, H., &amp; Heravi, S. (2025). Optimal Forecast Combination for Japanese Tourism Demand. <i>Tourism and Hospitality</i>, 6(2), 79. <a href="https://doi.org/10.3390/tourhosp6020079" target="_blank" rel="noopener">https://doi.org/10.3390/tourhosp6020079</a></li>
+      <li>[7] Kubokawa, H., Inoue, T., &amp; Satoh, M. (2014). Evaluation of the Tourism Climate Index over Japan in a Future Climate Using a Statistical Downscaling Method. <i>Journal of the Meteorological Society of Japan</i>, 92(1), 37–54. <a href="https://doi.org/10.2151/jmsj.2014-103" target="_blank" rel="noopener">https://doi.org/10.2151/jmsj.2014-103</a></li>
+    </ul>
+  </div>
+</div>
+
+<script src="./script.js"></script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v833ccba57c9e4d2798f2e76cebdd09a11778172276447" integrity="sha512-57MDmcccJXYtNnH+ZiBwzC4jb2rvgVCEokYN+L/nLlmO8rfYT/gIpW2A569iJ/3b+0UEasghjuZH/ma3wIs/EQ==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v833ccba57c9e4d2798f2e76cebdd09a11778172276447" integrity="sha512-57MDmcccJXYtNnH+ZiBwzC4jb2rvgVCEokYN+L/nLlmO8rfYT/gIpW2A569iJ/3b+0UEasghjuZH/ma3wIs/EQ==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/v4513226cdae34746b4dedf0b4dfa099e1781791509496" integrity="sha512-ZE9pZaUXND66v380QUtch/5sE9tPFh2zg45pR2PB0CVkCtOREv2AJKkSidISWkysEuQ0EH8faUU5du78bx87UQ==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79"}' crossorigin="anonymous"></script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/v4bc70e2c01a94c73b74392e4234840661791215815920" integrity="sha512-L0ha0OXavK/8okipN9F8BtP84dg9DUhPERbBXzwI6dgTA55d2+yweo3pn5CSFYs45/r8md2+xvUPtTdvTNRfjA==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>
